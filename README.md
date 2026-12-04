@@ -35,8 +35,9 @@ public interface RepositoryFiles {
 
 `ManifestReader.read(files)` (or `read(files, ignoredEcosystems)`) returns every `ParsedPin`, in
 discovery order: the root `pom.xml` and its reactor, the root `package.json` through its lock, the
-Dockerfiles in the root and in `docker/`, and one GITLINK pin per `.gitmodules` entry with a gitlink
-sha. A path `paths()` lists and `read` does not answer is an `IllegalStateException`; an exception
+Dockerfiles in the root and in `docker/`, one GITLINK pin per `.gitmodules` entry with a gitlink
+sha, and the GO pins of every `go.mod` at any depth outside `vendor/` and `testdata/` (so `paths()`
+must list the whole tree for Go to be found). A path `paths()` lists and `read` does not answer is an `IllegalStateException`; an exception
 your `read` throws propagates. Either way no partial set is returned.
 
 `ReleaseDeclaration.artifacts(releaseYml)` reads `artifacts:` of `.config/qits/release.yml` into
@@ -70,7 +71,7 @@ in `WalkResult.cycles()` / `unreached()`, and breaking a cycle is the caller's d
 | | |
 |---|---|
 | `eu.wohlben.qits.bootstrap.graph` | `Ecosystem`, `Coordinate`, `Pin`, `ProjectSource`, `ProjectGraph` (`Edge`, `EdgeKind`), `Walk` (`Visitor`, `Verdict`, `WalkResult`) |
-| `eu.wohlben.qits.bootstrap.graph.manifest` | `RepositoryFiles`, `ManifestReader`, `ParsedPin`, the parsers (`PomParser`, `NpmParser`, `DockerParser`, `GitmodulesParser`), `ReleaseDeclaration` / `DeclaredArtifact`, `DeploymentDeclaration` / `Deployment` |
+| `eu.wohlben.qits.bootstrap.graph.manifest` | `RepositoryFiles`, `ManifestReader`, `ParsedPin`, the parsers (`PomParser`, `NpmParser`, `DockerParser`, `GitmodulesParser`, `GoModParser`), `ReleaseDeclaration` / `DeclaredArtifact`, `DeploymentDeclaration` / `Deployment` |
 
 ## Building
 

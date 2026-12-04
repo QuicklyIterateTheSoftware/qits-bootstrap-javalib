@@ -23,6 +23,8 @@ import java.util.Set;
  * transitively, because a module may name modules of its own. The one addition is {@code docker/},
  * which is where several repositories keep the build file the root does not hold. Nothing else is
  * walked: a recursive search would read every vendored file in a repository for a handful of pins.
+ * The one exception is {@code go.mod}, found at any depth from the listing alone; see {@link
+ * #goPins}.
  *
  * <p><b>{@code service/src/main/webui} is NOT read, and the shape of the discovery is what keeps it
  * out.</b> It is a gitlink to the SPA's own repository, which is read in its own right; reading it
@@ -68,12 +70,21 @@ public final class ManifestReader {
   /** The one directory below the root that a Dockerfile is looked for in. */
   private static final String DOCKER_DIRECTORY = "docker";
 
+  /** A cap on the go.mod search, for the same reason as {@link #MAX_POMS}. */
+  private static final int MAX_GO_MODS = 128;
+
+  /** Directories whose go.mod files are not this repository's modules: copies and test inputs. */
+  private static final Set<String> GO_SKIPPED_DIRECTORIES = Set.of("vendor", "testdata");
+
   /** What PomParser writes as the location of a {@code <parent>} pin. */
   private static final String PARENT_LOCATION = "parent:";
 
   private ManifestReader() {}
 
-  /** Every pin, in discovery order: maven, npm, docker, gitlink — one per (manifest, name, line). */
+  /**
+   * Every pin, in discovery order: maven, npm, docker, gitlink, go — one per (manifest, name,
+   * line).
+   */
   public static List<ParsedPin> read(RepositoryFiles files) {
     return read(files, Set.of());
   }
@@ -104,6 +115,9 @@ public final class ManifestReader {
     }
     if (!ignored.contains(Ecosystem.GITLINK)) {
       pins.addAll(gitlinkPins(files, root));
+    }
+    if (!ignored.contains(Ecosystem.GO)) {
+      pins.addAll(goPins(files, paths));
     }
     // ONE ROW PER LINE. Every module of a reactor names the same root property, and each one
     // produced a pin against the root pom above. They are one line and one change.
@@ -286,6 +300,55 @@ public final class ManifestReader {
               false));
     }
     return pins;
+  }
+
+  /**
+   * Every {@code go.mod} at any depth, outside {@code vendor/} and {@code testdata/}.
+   *
+   * <p><b>Go is the one ecosystem read at any depth</b>, because a Go module lives wherever its
+   * go.mod is — {@code access-client/}, {@code docker/edge-init/} — and no root file names it the
+   * way a root pom names its modules. The search costs no reads: it filters the listing, and only
+   * the go.mod files it finds are read.
+   *
+   * <p><b>Like the maven reactor, every go.mod is read BEFORE any is parsed</b>: a require of a
+   * module another go.mod in this repository declares is the repository depending on itself, and
+   * is marked {@code reactorOwn} exactly like a {@code replace => ./path}.
+   */
+  private static List<ParsedPin> goPins(RepositoryFiles files, List<String> paths) {
+    Map<String, String> goMods = new LinkedHashMap<>();
+    for (String path : paths) {
+      if (goMods.size() >= MAX_GO_MODS) {
+        break;
+      }
+      if (isGoMod(path)) {
+        goMods.put(path, listed(files, path));
+      }
+    }
+    Set<String> modules = new LinkedHashSet<>();
+    for (String content : goMods.values()) {
+      GoModParser.module(content).ifPresent(modules::add);
+    }
+    List<ParsedPin> pins = new ArrayList<>();
+    for (Map.Entry<String, String> goMod : goMods.entrySet()) {
+      for (ParsedPin pin : GoModParser.parse(goMod.getKey(), goMod.getValue())) {
+        pins.add(pin.withReactorOwn(pin.reactorOwn() || modules.contains(pin.name())));
+      }
+    }
+    return pins;
+  }
+
+  /** A {@code go.mod} at any depth, none of whose directories is vendor/ or testdata/. */
+  static boolean isGoMod(String path) {
+    String[] segments = path.split("/");
+    if (!GoModParser.FILE.equals(segments[segments.length - 1])) {
+      return false;
+    }
+    for (int i = 0; i < segments.length - 1; i++) {
+      if (GO_SKIPPED_DIRECTORIES.contains(segments[i])) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** One pin per (manifest, name, location) — see the call site for why there are duplicates. */

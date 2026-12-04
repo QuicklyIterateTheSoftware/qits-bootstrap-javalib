@@ -569,4 +569,77 @@ class ManifestReaderTest {
     IllegalStateException failure = assertThrows(IllegalStateException.class, () -> read(files));
     assertTrue(failure.getMessage().contains(ManifestReader.PNPM_LOCK), failure.getMessage());
   }
+
+  // --- go: go.mod at any depth -------------------------------------------------------------------
+
+  /** The two real go.mod files on the estate, at the depths they really sit at. */
+  @Test
+  void goModIsFoundAtAnyDepth() {
+    Files files =
+        new Files()
+            .file("access-client/go.mod", Estate.file("qits-network-access-service", "access-client/go.mod"))
+            .file("docker/edge-init/go.mod", Estate.file("qits-edge-service", "docker/edge-init/go.mod"))
+            .file("access-client/main.go", "package main\n");
+
+    List<ParsedPin> pins = read(files);
+
+    assertEquals(9, pins.size());
+    assertTrue(pins.stream().allMatch(pin -> pin.ecosystem() == Ecosystem.GO));
+    assertEquals(List.of("access-client/go.mod", "docker/edge-init/go.mod"), files.read);
+    assertTrue(
+        pins.stream()
+            .anyMatch(
+                pin ->
+                    pin.manifestPath().equals("docker/edge-init/go.mod")
+                        && pin.name().equals("golang.org/x/sys")
+                        && pin.version().equals("v0.32.0")));
+  }
+
+  /** vendor/ and testdata/ hold copies and test inputs, never this repository's modules. */
+  @Test
+  void goModUnderVendorOrTestdataIsNotRead() {
+    Files files =
+        new Files()
+            .file("vendor/golang.org/x/sys/go.mod", "module golang.org/x/sys\nrequire a.b/c v1.0.0\n")
+            .file("tool/testdata/go.mod", "module example.com/t\nrequire a.b/c v1.0.0\n")
+            .file("go.mod", "module qits.example/root\nrequire a.b/c v1.0.0\n");
+
+    List<ParsedPin> pins = read(files);
+
+    assertEquals(1, pins.size());
+    assertEquals("go.mod", pins.get(0).manifestPath());
+    assertEquals(List.of("go.mod"), files.read);
+  }
+
+  /** A require of a module another go.mod in this repository declares is the repository's own. */
+  @Test
+  void aSiblingGoModuleIsTheRepositorysOwn() {
+    Files files =
+        new Files()
+            .file("lib/go.mod", "module qits.example/lib\n")
+            .file("cmd/go.mod", "module qits.example/cmd\nrequire (\n\tqits.example/lib v0.0.0\n\ta.b/c v1.0.0\n)\n");
+
+    List<ParsedPin> pins = read(files);
+
+    assertEquals(2, pins.size());
+    assertTrue(pins.get(0).reactorOwn());
+    assertTrue(!pins.get(1).reactorOwn());
+  }
+
+  /** Ignoring go costs no read of a go.mod. */
+  @Test
+  void anIgnoredGoIsNotRead() {
+    Files files = new Files().file("go.mod", "module m\nrequire a.b/c v1.0.0\n");
+
+    assertTrue(ManifestReader.read(files, Set.of(Ecosystem.GO)).isEmpty());
+    assertTrue(files.read.isEmpty());
+  }
+
+  /** A listed go.mod that does not read is a contradiction, as for every other manifest. */
+  @Test
+  void aListedGoModThatDoesNotReadThrows() {
+    Files files = new Files().listedOnly("x/go.mod");
+
+    assertThrows(IllegalStateException.class, () -> read(files));
+  }
 }

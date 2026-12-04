@@ -1,7 +1,7 @@
 package eu.wohlben.qits.bootstrap.graph;
 
 /**
- * The four worlds a manifest can pin in.
+ * The five worlds a manifest can pin in.
  *
  * <p>It decides three things at once: which parser reads a manifest, which registry answers "what
  * is the latest", and which of the bump pipeline's two steps can edit the line. A new ecosystem
@@ -29,7 +29,13 @@ public enum Ecosystem {
    * version: a gitlink records a commit sha, which nothing orders, so pending is a difference
    * rather than a comparison. See {@code pending/PendingChanges} and {@code latest/GitlinkSha}.
    */
-  GITLINK;
+  GITLINK,
+
+  /**
+   * A {@code go.mod} {@code require}, named by its module path ({@code golang.org/x/sys}). Read at
+   * any depth, since a Go module lives wherever its go.mod is; see {@code manifest/GoModParser}.
+   */
+  GO;
 
   /**
    * <b>{@code daemon} — a released artifact word that is deliberately NOT a constant above, and the
@@ -42,7 +48,7 @@ public enum Ecosystem {
    * {@code mt_artifact} row, or the GC's keep-set has the hole {@code control/CarriedDaemons}
    * exists to close.
    *
-   * <p><b>A row, and still not an ecosystem.</b> The enum above prices a fifth value at "a parser, a
+   * <p><b>A row, and still not an ecosystem.</b> The enum above prices a new value at "a parser, a
    * resolver and a step together" and a daemon binary has none of the three: no manifest declares
    * one as a dependency, no registry answers what its newest version is, and no bump step can edit a
    * line that does not exist. So {@link #of} keeps answering EMPTY for it, and everything that

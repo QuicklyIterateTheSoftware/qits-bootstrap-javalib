@@ -6,7 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Verbatim copies of real {@code .config/qits/} files, under {@code src/test/resources/estate/}.
+ * Verbatim copies of real {@code .config/qits/} and {@code go.mod} files, under {@code src/test/resources/estate/}.
  * Copied byte for byte from the wrapper's components; refresh by copying again, never by editing.
  */
 final class Estate {

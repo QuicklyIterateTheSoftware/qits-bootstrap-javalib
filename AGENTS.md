@@ -27,7 +27,7 @@ the jar.
   what a failed read means for a stored row (UNREACHABLE, retry) is theirs as well.
 - **Discovery is ported, not redesigned.** `ManifestReader` produces what qits-maintenance-service's
   `ManifestScanner` produced from the same files: the root, the reactor, `docker/`, `.gitmodules` +
-  gitlinks, one pin per line. A change here changes the maintenance inventory.
+  gitlinks, every `go.mod` at any depth, one pin per line. A change here changes the maintenance inventory.
 - **The graph decides order, never action.** `ProjectGraph` is pure over `ProjectSource`; `Walk`
   offers and the visitor acts. A walk never offers a member of a cycle, so how to break one (for
   example qits-maintenance's one-knot-per-tick rule in `BumpOrder`) belongs to the caller.
